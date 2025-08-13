@@ -1,5 +1,6 @@
 import java.util.List;
 import java.util.Random;
+import java.time.LocalDate;
 
 public class BankService {
     private final DatabaseManager dbManager;
@@ -21,7 +22,75 @@ public class BankService {
         return accountNumber;
     }
     
-    // Create new account
+    // Customer Management Methods
+    
+    // Create new customer
+    public int createCustomer(String firstName, String lastName, String email, String phoneNumber,
+                             String address, String city, String state, String zipCode,
+                             LocalDate dateOfBirth, String nationalId) {
+        Customer customer = new Customer(firstName, lastName, email, phoneNumber, address,
+                                       city, state, zipCode, dateOfBirth, nationalId);
+        
+        if (!customer.isValid()) {
+            return -1; // Invalid customer data
+        }
+        
+        return dbManager.createCustomer(customer);
+    }
+    
+    // Get customer by ID
+    public Customer getCustomer(int customerId) {
+        return dbManager.getCustomer(customerId);
+    }
+    
+    // Get all customers
+    public List<Customer> getAllCustomers() {
+        return dbManager.getAllCustomers();
+    }
+    
+    // Update customer information
+    public boolean updateCustomer(Customer customer) {
+        if (!customer.isValid()) {
+            return false;
+        }
+        return dbManager.updateCustomer(customer);
+    }
+    
+    // Delete customer
+    public boolean deleteCustomer(int customerId) {
+        return dbManager.deleteCustomer(customerId);
+    }
+    
+    // Search customers
+    public List<Customer> searchCustomers(String searchTerm) {
+        return dbManager.searchCustomers(searchTerm);
+    }
+    
+    // Account Management Methods (Enhanced)
+    
+    // Create new account for existing customer
+    public String createAccountForCustomer(int customerId, String accountType, double initialDeposit) {
+        Customer customer = dbManager.getCustomer(customerId);
+        if (customer == null) {
+            return null; // Customer doesn't exist
+        }
+        
+        if (initialDeposit < 0) {
+            return null; // Invalid initial deposit
+        }
+        
+        String accountNumber = generateAccountNumber();
+        BankAccount newAccount = new BankAccount(accountNumber, customer.getFullName(), 
+                                               initialDeposit, customerId, accountType);
+        
+        if (dbManager.createAccount(newAccount)) {
+            return accountNumber;
+        }
+        
+        return null;
+    }
+    
+    // Create new account (legacy method for backward compatibility)
     public String createAccount(String accountHolderName, double initialDeposit) {
         if (accountHolderName == null || accountHolderName.trim().isEmpty()) {
             return null; // Invalid name
@@ -41,12 +110,17 @@ public class BankService {
         return null;
     }
     
+    // Get accounts for a customer
+    public List<BankAccount> getAccountsByCustomerId(int customerId) {
+        return dbManager.getAccountsByCustomerId(customerId);
+    }
+    
     // Get account information
     public BankAccount getAccountInfo(String accountNumber) {
         return dbManager.getAccount(accountNumber);
     }
     
-    // Deposit money
+    // Deposit money with transaction recording
     public boolean deposit(String accountNumber, double amount) {
         if (amount <= 0) {
             return false;
@@ -55,13 +129,23 @@ public class BankService {
         BankAccount account = dbManager.getAccount(accountNumber);
         if (account != null) {
             account.deposit(amount);
-            return dbManager.updateBalance(accountNumber, account.getBalance());
+            boolean updated = dbManager.updateBalance(accountNumber, account.getBalance());
+            
+            if (updated) {
+                // Record transaction
+                Transaction transaction = new Transaction(
+                    null, accountNumber, amount, "DEPOSIT", 
+                    "Cash deposit", account.getBalance()
+                );
+                dbManager.recordTransaction(transaction);
+                return true;
+            }
         }
         
         return false;
     }
     
-    // Withdraw money
+    // Withdraw money with transaction recording
     public boolean withdraw(String accountNumber, double amount) {
         if (amount <= 0) {
             return false;
@@ -70,10 +154,47 @@ public class BankService {
         BankAccount account = dbManager.getAccount(accountNumber);
         if (account != null && account.hasSufficientBalance(amount)) {
             account.withdraw(amount);
-            return dbManager.updateBalance(accountNumber, account.getBalance());
+            boolean updated = dbManager.updateBalance(accountNumber, account.getBalance());
+            
+            if (updated) {
+                // Record transaction
+                Transaction transaction = new Transaction(
+                    accountNumber, null, amount, "WITHDRAWAL", 
+                    "Cash withdrawal", account.getBalance()
+                );
+                dbManager.recordTransaction(transaction);
+                return true;
+            }
         }
         
         return false;
+    }
+    
+    // Transfer money between accounts
+    public boolean transferMoney(String fromAccount, String toAccount, double amount) {
+        if (amount <= 0) {
+            return false;
+        }
+        
+        return dbManager.transferMoney(fromAccount, toAccount, amount);
+    }
+    
+    // Transaction History Methods
+    
+    // Get transaction history for an account
+    public List<Transaction> getTransactionHistory(String accountNumber) {
+        return dbManager.getTransactionHistory(accountNumber);
+    }
+    
+    // Get recent transactions
+    public List<Transaction> getRecentTransactions(String accountNumber, int limit) {
+        return dbManager.getRecentTransactions(accountNumber, limit);
+    }
+    
+    // Get transactions by date range
+    public List<Transaction> getTransactionsByDateRange(String accountNumber, 
+                                                       LocalDate startDate, LocalDate endDate) {
+        return dbManager.getTransactionsByDateRange(accountNumber, startDate, endDate);
     }
     
     // Check balance
